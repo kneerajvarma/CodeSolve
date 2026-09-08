@@ -23,11 +23,11 @@ export const Button: React.FC<ButtonProps> = ({
   const baseStyles = 'inline-flex items-center justify-center font-medium transition-all duration-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98]';
 
   const variants = {
-    primary: 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm hover:shadow focus:ring-indigo-500 border border-transparent',
-    secondary: 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700/60 focus:ring-zinc-600',
-    outline: 'bg-transparent border border-zinc-700/80 hover:bg-zinc-800/60 text-zinc-200 hover:text-white focus:ring-zinc-600',
-    ghost: 'bg-transparent hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-100 focus:ring-zinc-600',
-    danger: 'bg-rose-600 hover:bg-rose-500 text-white shadow-sm focus:ring-rose-500 border border-transparent',
+    primary: 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-600/20 hover:shadow-md focus:ring-indigo-500 border border-transparent font-semibold',
+    secondary: 'bg-slate-100 hover:bg-slate-200/80 text-slate-800 border border-slate-200/80 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-100 dark:border-zinc-700/60 focus:ring-slate-400',
+    outline: 'bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-200/90 shadow-[0_1px_2px_0_rgba(0,0,0,0.03)] dark:bg-transparent dark:border-zinc-700/80 dark:hover:bg-zinc-800/60 dark:text-zinc-200 dark:hover:text-white focus:ring-slate-400',
+    ghost: 'bg-transparent hover:bg-slate-100/80 text-slate-600 hover:text-slate-900 dark:hover:bg-zinc-800/60 dark:text-zinc-400 dark:hover:text-zinc-100 focus:ring-slate-400',
+    danger: 'bg-rose-600 hover:bg-rose-500 text-white shadow-sm focus:ring-rose-500 border border-transparent font-semibold',
   };
 
   const sizes = {

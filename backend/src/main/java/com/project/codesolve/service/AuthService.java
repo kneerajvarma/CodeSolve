@@ -8,6 +8,8 @@ public interface AuthService {
 
     AuthResponse login(LoginRequest loginRequest);
 
+    AuthResponse refreshToken(RefreshTokenRequest request);
+
     UserResponse getCurrentUserProfile(String username);
 
     UserResponse updateProfile(String username, UpdateProfileRequest request);

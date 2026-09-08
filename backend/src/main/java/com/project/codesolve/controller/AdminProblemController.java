@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/admin/problems")
+@RequestMapping({"/api/v1/admin/problems", "/api/admin/problems"})
 @Tag(name = "Admin Problem Controller", description = "Admin APIs for managing coding problems and test cases")
 @SecurityRequirement(name = "bearerAuth")
 @PreAuthorize("hasRole('ADMIN')")

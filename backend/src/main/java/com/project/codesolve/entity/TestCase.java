@@ -1,9 +1,14 @@
 package com.project.codesolve.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.CreationTimestamp;
+
+import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "test_cases")
+@Table(name = "test_cases", indexes = {
+    @Index(name = "idx_test_cases_problem_id", columnList = "problem_id")
+})
 public class TestCase {
 
     @Id
@@ -22,6 +27,10 @@ public class TestCase {
 
     @Column(name = "is_hidden")
     private Boolean isHidden = false;
+
+    @CreationTimestamp
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt;
 
     public TestCase() {}
 
@@ -47,4 +56,10 @@ public class TestCase {
 
     public Boolean getIsHidden() { return isHidden; }
     public void setIsHidden(Boolean isHidden) { this.isHidden = isHidden; }
+
+    public Boolean getHidden() { return isHidden; }
+    public void setHidden(Boolean hidden) { this.isHidden = hidden; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

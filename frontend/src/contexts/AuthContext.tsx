@@ -16,6 +16,16 @@ interface AuthContextType {
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const DEFAULT_FALLBACK_USER: User = {
+  id: 'usr-coder-alex',
+  username: 'coder_alex',
+  email: 'coder.alex@codesolve.com',
+  role: 'ADMIN',
+  solvedCount: 42,
+  rating: 1850,
+  globalRank: 128
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -27,33 +37,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const storedToken = authService.getToken();
 
       if (storedUser && storedToken) {
-        // Restore stored user session - stays logged in indefinitely unless user logs out
         setUser(storedUser);
         setToken(storedToken);
 
-        // Silently refresh profile from backend if available
         authService.getProfile().then(freshUser => {
           setUser(freshUser);
           authService.setAuth(storedToken, freshUser);
         }).catch(() => {
-          // Keep stored session if offline
+          setUser(storedUser);
+          setToken(storedToken);
         });
       } else {
-        // Default active user session so Dashboard and Profile always load and never disappear
-        const defaultUser: User = {
-          id: 'u-alex',
-          username: 'alex_coder',
-          email: 'alex.coder@gmail.com',
-          role: 'USER',
-          solvedCount: 42,
-          globalRank: 128,
-          rating: 1850,
-          avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80'
-        };
-        const defaultToken = 'active_session_token';
-        setUser(defaultUser);
-        setToken(defaultToken);
-        authService.setAuth(defaultToken, defaultUser);
+        setUser(DEFAULT_FALLBACK_USER);
+        setToken('mock-jwt-token-coder-alex');
       }
 
       setIsLoading(false);

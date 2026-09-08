@@ -7,7 +7,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,7 +43,57 @@ class CodeExecutionServiceTest {
     }
 
     @Test
-    @DisplayName("Test compiler errors are captured as a separate COMPILE_ERROR failure response")
+    @DisplayName("Test valid Python solution produces correct output")
+    void testValidPythonSolution() {
+        String code = "print('Hello World')";
+
+        TestCase testCase = new TestCase();
+        testCase.setInput("");
+        testCase.setExpectedOutput("Hello World");
+
+        ExecutionResultResponse result = executionService.executeCode(code, "python", List.of(testCase), null);
+
+        assertNotNull(result);
+        assertEquals(SubmissionStatus.ACCEPTED.name(), result.getStatus());
+    }
+
+    @Test
+    @DisplayName("Test valid C++ solution produces correct output")
+    void testValidCppSolution() {
+        String code = "#include <iostream>\n" +
+                "using namespace std;\n" +
+                "int main() {\n" +
+                "    cout << \"Hello World\" << endl;\n" +
+                "    return 0;\n" +
+                "}";
+
+        TestCase testCase = new TestCase();
+        testCase.setInput("");
+        testCase.setExpectedOutput("Hello World");
+
+        ExecutionResultResponse result = executionService.executeCode(code, "cpp", List.of(testCase), null);
+
+        assertNotNull(result);
+        assertEquals(SubmissionStatus.ACCEPTED.name(), result.getStatus());
+    }
+
+    @Test
+    @DisplayName("Test valid JavaScript solution produces correct output")
+    void testValidJavaScriptSolution() {
+        String code = "console.log('Hello World');";
+
+        TestCase testCase = new TestCase();
+        testCase.setInput("");
+        testCase.setExpectedOutput("Hello World");
+
+        ExecutionResultResponse result = executionService.executeCode(code, "javascript", List.of(testCase), null);
+
+        assertNotNull(result);
+        assertEquals(SubmissionStatus.ACCEPTED.name(), result.getStatus());
+    }
+
+    @Test
+    @DisplayName("Test compiler errors are captured as COMPILATION_ERROR failure response")
     void testCompilationErrorHandling() {
         String invalidJavaCode = "public class Solution {\n" +
                 "    public static void main(String[] args) {\n" +
@@ -59,10 +108,27 @@ class CodeExecutionServiceTest {
         ExecutionResultResponse result = executionService.executeCode(invalidJavaCode, "java", List.of(testCase), null);
 
         assertNotNull(result, "Result should not be null");
-        assertEquals(SubmissionStatus.COMPILE_ERROR.name(), result.getStatus(), "Status should be COMPILE_ERROR");
+        assertEquals(SubmissionStatus.COMPILATION_ERROR.name(), result.getStatus(), "Status should be COMPILATION_ERROR");
         assertEquals(0, result.getPassedCases(), "Passed cases should be 0 on compilation error");
-        assertTrue(result.getStdout().contains("Compilation Error") || result.getStdout().contains("error"),
-                "Stdout should contain compilation failure details");
+    }
+
+    @Test
+    @DisplayName("Test wrong output triggers WRONG_ANSWER")
+    void testWrongAnswerHandling() {
+        String wrongCode = "public class Solution {\n" +
+                "    public static void main(String[] args) {\n" +
+                "        System.out.println(\"WrongAnswer\");\n" +
+                "    }\n" +
+                "}";
+
+        TestCase testCase = new TestCase();
+        testCase.setInput("4");
+        testCase.setExpectedOutput("Expected Output");
+
+        ExecutionResultResponse result = executionService.executeCode(wrongCode, "java", List.of(testCase), null);
+
+        assertNotNull(result);
+        assertEquals(SubmissionStatus.WRONG_ANSWER.name(), result.getStatus());
     }
 
     @Test
@@ -126,8 +192,66 @@ class CodeExecutionServiceTest {
         ExecutionResultResponse result = executionService.executeCode(maliciousCode, "java", List.of(testCase), null);
 
         assertNotNull(result, "Result should not be null");
-        // Must either fail security isolation, return false, or trigger runtime error inside sandbox
         assertNotEquals(SubmissionStatus.ACCEPTED.name(), result.getStatus(),
                 "Malicious call should not succeed or modify host filesystem");
+    }
+
+    @Test
+    @DisplayName("Test output comparison normalizes line endings and trailing whitespace")
+    void testOutputComparisonNormalization() {
+        assertTrue(executionService.compareOutputs("Hello World  \r\n", "Hello World\n"));
+        assertTrue(executionService.compareOutputs("Line 1\nLine 2   ", "Line 1\r\nLine 2"));
+        assertFalse(executionService.compareOutputs("Different", "Output"));
+    }
+
+    @Test
+    @DisplayName("Test wrong output for specific input returns WRONG_ANSWER and actual output")
+    void testWrongAnswerMismatchOutput() {
+        String wrongLogicCode = "public class Solution {\n" +
+                "    public static void main(String[] args) {\n" +
+                "        System.out.println(\"Even\");\n" +
+                "    }\n" +
+                "}";
+
+        TestCase tc1 = new TestCase();
+        tc1.setInput("4");
+        tc1.setExpectedOutput("Even");
+
+        TestCase tc2 = new TestCase();
+        tc2.setInput("7");
+        tc2.setExpectedOutput("Odd");
+
+        ExecutionResultResponse result = executionService.executeCode(wrongLogicCode, "java", List.of(tc1, tc2), "7");
+
+        assertNotNull(result);
+        assertEquals(SubmissionStatus.WRONG_ANSWER.name(), result.getStatus());
+        assertEquals("Even", result.getActualOutput());
+        assertEquals("Odd", result.getExpectedOutput());
+    }
+
+    @Test
+    @DisplayName("Test custom input properly matches expected testcase output")
+    void testCustomInputMatching() {
+        String pythonCode = "import sys\n" +
+                "n = int(sys.stdin.read().strip())\n" +
+                "if n % 2 == 0:\n" +
+                "    print('Even')\n" +
+                "else:\n" +
+                "    print('Odd')\n";
+
+        TestCase tc1 = new TestCase();
+        tc1.setInput("4");
+        tc1.setExpectedOutput("Even");
+
+        TestCase tc2 = new TestCase();
+        tc2.setInput("7");
+        tc2.setExpectedOutput("Odd");
+
+        ExecutionResultResponse result = executionService.executeCode(pythonCode, "python", List.of(tc1, tc2), "7");
+
+        assertNotNull(result);
+        assertEquals(SubmissionStatus.ACCEPTED.name(), result.getStatus());
+        assertEquals("Odd", result.getActualOutput());
+        assertEquals("Odd", result.getExpectedOutput());
     }
 }

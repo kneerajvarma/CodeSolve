@@ -2,11 +2,15 @@ package com.project.codesolve.entity;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "problems")
+@Table(name = "problems", indexes = {
+    @Index(name = "idx_problems_slug", columnList = "slug"),
+    @Index(name = "idx_problems_difficulty", columnList = "difficulty")
+})
 public class Problem {
 
     @Id
@@ -26,8 +30,23 @@ public class Problem {
     @Column(nullable = false, length = 20)
     private Difficulty difficulty = Difficulty.EASY;
 
+    @Column(name = "input_format", columnDefinition = "TEXT")
+    private String inputFormat;
+
+    @Column(name = "output_format", columnDefinition = "TEXT")
+    private String outputFormat;
+
+    @Column(columnDefinition = "TEXT")
+    private String constraints;
+
+    @Column(name = "sample_input", columnDefinition = "TEXT")
+    private String sampleInput;
+
+    @Column(name = "sample_output", columnDefinition = "TEXT")
+    private String sampleOutput;
+
     @Column(nullable = false, length = 50)
-    private String category;
+    private String category = "General";
 
     @Column(length = 20)
     private String acceptance = "0.0%";
@@ -36,9 +55,20 @@ public class Problem {
     @Column(length = 20)
     private ProblemStatus status = ProblemStatus.UNSOLVED;
 
+    @Column(name = "created_by", length = 100)
+    private String createdBy = "system";
+
+    @Version
+    @Column(name = "version")
+    private Long version = 0L;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
 
     public Problem() {}
 
@@ -48,7 +78,7 @@ public class Problem {
         this.slug = slug;
         this.description = description;
         this.difficulty = difficulty != null ? difficulty : Difficulty.EASY;
-        this.category = category;
+        this.category = category != null ? category : "General";
         this.acceptance = acceptance != null ? acceptance : "0.0%";
         this.status = status != null ? status : ProblemStatus.UNSOLVED;
         this.createdAt = createdAt;
@@ -60,7 +90,7 @@ public class Problem {
         this.slug = slug;
         this.description = description;
         this.setDifficulty(difficulty);
-        this.category = category;
+        this.category = category != null ? category : "General";
         this.acceptance = acceptance != null ? acceptance : "0.0%";
         this.setStatus(status);
         this.createdAt = createdAt;
@@ -92,6 +122,21 @@ public class Problem {
         }
     }
 
+    public String getInputFormat() { return inputFormat; }
+    public void setInputFormat(String inputFormat) { this.inputFormat = inputFormat; }
+
+    public String getOutputFormat() { return outputFormat; }
+    public void setOutputFormat(String outputFormat) { this.outputFormat = outputFormat; }
+
+    public String getConstraints() { return constraints; }
+    public void setConstraints(String constraints) { this.constraints = constraints; }
+
+    public String getSampleInput() { return sampleInput; }
+    public void setSampleInput(String sampleInput) { this.sampleInput = sampleInput; }
+
+    public String getSampleOutput() { return sampleOutput; }
+    public void setSampleOutput(String sampleOutput) { this.sampleOutput = sampleOutput; }
+
     public String getCategory() { return category; }
     public void setCategory(String category) { this.category = category; }
 
@@ -112,6 +157,15 @@ public class Problem {
         }
     }
 
+    public String getCreatedBy() { return createdBy; }
+    public void setCreatedBy(String createdBy) { this.createdBy = createdBy; }
+
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
+
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

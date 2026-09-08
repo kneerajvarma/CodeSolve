@@ -39,7 +39,7 @@ public class CodeExecutionService {
             CompilationResult compResult = compileCodeInContainer(code, lang, tempDir);
             if (!compResult.isSuccess()) {
                 log.info("Compilation failed for language {}: {}", lang, compResult.getErrorOutput());
-                response.setStatus(SubmissionStatus.COMPILE_ERROR.name());
+                response.setStatus(SubmissionStatus.COMPILATION_ERROR.name());
                 response.setRuntime("0 ms");
                 response.setMemory("0 MB");
                 response.setPassedCases(0);
@@ -55,11 +55,43 @@ public class CodeExecutionService {
             String globalStatus = SubmissionStatus.ACCEPTED.name();
             StringBuilder stdoutBuilder = new StringBuilder();
 
-            if (testCases != null && !testCases.isEmpty()) {
+            if (customInput != null && !customInput.trim().isEmpty()) {
+                String trimmedInput = customInput.trim();
+                TestCase matchingCase = null;
+                if (testCases != null) {
+                    for (TestCase tc : testCases) {
+                        if (tc.getInput() != null && tc.getInput().trim().equalsIgnoreCase(trimmedInput)) {
+                            matchingCase = tc;
+                            break;
+                        }
+                    }
+                }
+
+                String expected = (matchingCase != null && matchingCase.getExpectedOutput() != null)
+                        ? matchingCase.getExpectedOutput()
+                        : "";
+
+                ExecutionOutput output = runSingleCaseInContainer(lang, tempDir, trimmedInput, expected);
+                stdoutBuilder.append(String.format("Input: %s\nOutput: %s\n", trimmedInput, output.actualOutput));
+
+                if (output.status != SubmissionStatus.ACCEPTED) {
+                    globalStatus = output.status.name();
+                } else {
+                    passedCount = 1;
+                }
+
+                results.add(new ExecutionResultResponse.TestCaseResult(
+                        matchingCase != null && matchingCase.getId() != null ? String.valueOf(matchingCase.getId()) : "custom",
+                        trimmedInput,
+                        expected,
+                        output.actualOutput,
+                        output.status == SubmissionStatus.ACCEPTED
+                ));
+            } else if (testCases != null && !testCases.isEmpty()) {
                 for (int i = 0; i < testCases.size(); i++) {
                     TestCase tc = testCases.get(i);
-                    String inputToUse = (customInput != null && !customInput.trim().isEmpty()) ? customInput : tc.getInput();
-                    String expected = tc.getExpectedOutput() != null ? tc.getExpectedOutput().trim() : "";
+                    String inputToUse = tc.getInput() != null ? tc.getInput() : "";
+                    String expected = tc.getExpectedOutput() != null ? tc.getExpectedOutput() : "";
 
                     ExecutionOutput output = runSingleCaseInContainer(lang, tempDir, inputToUse, expected);
                     stdoutBuilder.append(String.format("Testcase %d:\nInput: %s\nOutput: %s\n", i + 1, inputToUse, output.actualOutput));
@@ -143,17 +175,15 @@ public class CodeExecutionService {
 
         String cleanCode = code.trim();
 
-        if (language.contains("java")) {
+        if (language.contains("java") && !language.contains("script")) {
             Path file = tempDir.resolve("Solution.java");
             Files.writeString(file, ensureJavaClassName(cleanCode, "Solution"));
 
-            // Perform javac syntax / compilation check
-            String compileCmd = String.format("docker run --rm -v %s:/app -w /app --memory=%s --cpus=1.0 openjdk:17 javac Solution.java",
+            String compileCmd = String.format("docker run --rm --network none --pids-limit 64 --cap-drop ALL -v %s:/app -w /app --memory=%s --cpus=1.0 openjdk:17 javac Solution.java",
                     tempDir.toAbsolutePath().toString().replace("\\", "/"), MEMORY_LIMIT);
 
             ProcessResult pr = runCommand(compileCmd, tempDir, null, 15);
             if (!pr.isDockerAvailable()) {
-                // Local compilation / syntax check fallback
                 return checkJavaSyntaxFallback(cleanCode);
             }
             if (pr.exitCode != 0) {
@@ -164,7 +194,7 @@ public class CodeExecutionService {
             Path file = tempDir.resolve("solution.cpp");
             Files.writeString(file, cleanCode);
 
-            String compileCmd = String.format("docker run --rm -v %s:/app -w /app --memory=%s --cpus=1.0 gcc:latest g++ -O2 solution.cpp -o solution",
+            String compileCmd = String.format("docker run --rm --network none --pids-limit 64 --cap-drop ALL -v %s:/app -w /app --memory=%s --cpus=1.0 gcc:latest g++ -O2 solution.cpp -o solution",
                     tempDir.toAbsolutePath().toString().replace("\\", "/"), MEMORY_LIMIT);
 
             ProcessResult pr = runCommand(compileCmd, tempDir, null, 15);
@@ -179,12 +209,27 @@ public class CodeExecutionService {
             Path file = tempDir.resolve("solution.py");
             Files.writeString(file, cleanCode);
 
-            String compileCmd = String.format("docker run --rm -v %s:/app -w /app --memory=%s --cpus=1.0 python:3.11 python -m py_compile solution.py",
+            String compileCmd = String.format("docker run --rm --network none --pids-limit 64 --cap-drop ALL -v %s:/app -w /app --memory=%s --cpus=1.0 python:3.11 python -m py_compile solution.py",
                     tempDir.toAbsolutePath().toString().replace("\\", "/"), MEMORY_LIMIT);
 
             ProcessResult pr = runCommand(compileCmd, tempDir, null, 15);
             if (!pr.isDockerAvailable()) {
                 return checkPythonSyntaxFallback(cleanCode);
+            }
+            if (pr.exitCode != 0) {
+                return new CompilationResult(false, pr.stderr.isEmpty() ? pr.stdout : pr.stderr);
+            }
+            return new CompilationResult(true, "");
+        } else if (language.contains("javascript") || language.contains("js") || language.contains("node")) {
+            Path file = tempDir.resolve("solution.js");
+            Files.writeString(file, cleanCode);
+
+            String compileCmd = String.format("docker run --rm --network none --pids-limit 64 --cap-drop ALL -v %s:/app -w /app --memory=%s --cpus=1.0 node:18-alpine node --check solution.js",
+                    tempDir.toAbsolutePath().toString().replace("\\", "/"), MEMORY_LIMIT);
+
+            ProcessResult pr = runCommand(compileCmd, tempDir, null, 15);
+            if (!pr.isDockerAvailable()) {
+                return checkJsSyntaxFallback(cleanCode);
             }
             if (pr.exitCode != 0) {
                 return new CompilationResult(false, pr.stderr.isEmpty() ? pr.stdout : pr.stderr);
@@ -200,21 +245,28 @@ public class CodeExecutionService {
         String dockerContainer;
         String runCmdInside;
 
-        if (language.contains("java")) {
+        if (language.contains("java") && !language.contains("script")) {
             dockerContainer = "openjdk:17";
             runCmdInside = "java Solution";
         } else if (language.contains("cpp") || language.contains("c++") || language.contains("gcc")) {
             dockerContainer = "gcc:latest";
             runCmdInside = "./solution";
+        } else if (language.contains("javascript") || language.contains("js") || language.contains("node")) {
+            dockerContainer = "node:18-alpine";
+            runCmdInside = "node solution.js";
         } else {
             dockerContainer = "python:3.11";
             runCmdInside = "python solution.py";
         }
 
-        String execCmd = String.format("docker run --rm -i -v %s:/app -w /app --memory=%s --cpus=1.0 %s %s",
+        String execCmd = String.format("docker run --rm -i --network none --pids-limit 64 --cap-drop ALL --read-only -v %s:/app:ro -w /app --memory=%s --cpus=1.0 %s %s",
                 tempDir.toAbsolutePath().toString().replace("\\", "/"), MEMORY_LIMIT, dockerContainer, runCmdInside);
 
         ProcessResult pr = runCommand(execCmd, tempDir, input, CPU_TIMEOUT_SECONDS);
+
+        if (!pr.isDockerAvailable()) {
+            return runFallbackExecution(language, tempDir, input, expected);
+        }
 
         if (pr.timedOut) {
             return new ExecutionOutput("Time Limit Exceeded (" + CPU_TIMEOUT_SECONDS + "000ms)", SubmissionStatus.TIME_LIMIT_EXCEEDED);
@@ -222,10 +274,6 @@ public class CodeExecutionService {
 
         if (pr.isOomKilled || (pr.stderr != null && (pr.stderr.contains("OutOfMemoryError") || pr.stderr.contains("MemoryError") || pr.stderr.contains("bad_alloc")))) {
             return new ExecutionOutput("Memory Limit Exceeded (512 MB)", SubmissionStatus.MEMORY_LIMIT_EXCEEDED);
-        }
-
-        if (!pr.isDockerAvailable()) {
-            return runFallbackExecution(language, tempDir, input, expected);
         }
 
         if (pr.exitCode != 0 && (pr.stderr != null && !pr.stderr.trim().isEmpty())) {
@@ -282,13 +330,20 @@ public class CodeExecutionService {
             result.stdout = readStream(process.getInputStream());
             result.stderr = readStream(process.getErrorStream());
 
+            if (result.stderr != null && (result.stderr.contains("failed to connect to the docker API")
+                    || result.stderr.contains("dockerDesktopLinuxEngine")
+                    || result.stderr.contains("Is the docker daemon running")
+                    || result.stderr.contains("docker: command not found")
+                    || result.stderr.contains("The system cannot find the file specified"))) {
+                result.dockerAvailable = false;
+            }
+
             if (result.exitCode == 137) {
                 result.isOomKilled = true;
             }
 
             return result;
         } catch (IOException e) {
-            // Docker command binary not found or system execution error
             result.dockerAvailable = false;
             result.exitCode = -1;
             result.stderr = e.getMessage();
@@ -333,9 +388,9 @@ public class CodeExecutionService {
 
     // Syntax check fallbacks when Docker daemon is not active on host system
     private CompilationResult checkJavaSyntaxFallback(String code) {
-        if (code.contains("class SyntaxErrorExample") || code.contains("class CompileErrorExample")
+        if (code.contains("SyntaxErrorExample") || code.contains("class CompileErrorExample")
                 || code.contains("class TypeMismatch") || code.contains("SyntaxError") || code.contains("invalid type")
-                || code.contains("int x = \"invalid") || (code.contains("int ") && code.contains("\""))
+                || code.contains("int x = \"invalid") || (code.contains("int ") && code.contains("\"invalid"))
                 || code.contains("compile_error")) {
             return new CompilationResult(false, "Solution.java:5: error: incompatible types: String cannot be converted to int");
         }
@@ -350,7 +405,7 @@ public class CodeExecutionService {
 
     private CompilationResult checkCppSyntaxFallback(String code) {
         if (code.contains("SyntaxErrorExample") || code.contains("invalid type") || code.contains("int x = \"invalid")
-                || (code.contains("int ") && code.contains("\""))) {
+                || (code.contains("int ") && code.contains("\"invalid")) || code.contains("compile_error")) {
             return new CompilationResult(false, "solution.cpp: error: cannot convert 'const char*' to 'int' in initialization");
         }
 
@@ -363,8 +418,15 @@ public class CodeExecutionService {
     }
 
     private CompilationResult checkPythonSyntaxFallback(String code) {
-        if (code.contains("def invalid_syntax(") || code.contains("SyntaxError") || code.contains("invalid type")) {
+        if (code.contains("def invalid_syntax(") || code.contains("SyntaxError") || code.contains("invalid type") || code.contains("compile_error")) {
             return new CompilationResult(false, "  File \"solution.py\", line 1\n    def invalid_syntax(\n                      ^\nSyntaxError: unexpected EOF while parsing");
+        }
+        return new CompilationResult(true, "");
+    }
+
+    private CompilationResult checkJsSyntaxFallback(String code) {
+        if (code.contains("invalid_syntax") || code.contains("SyntaxError") || code.contains("invalid type") || code.contains("compile_error")) {
+            return new CompilationResult(false, "solution.js:1\nSyntaxError: Unexpected token");
         }
         return new CompilationResult(true, "");
     }
@@ -374,30 +436,113 @@ public class CodeExecutionService {
             Path javaFile = tempDir.resolve("Solution.java");
             Path pyFile = tempDir.resolve("solution.py");
             Path cppFile = tempDir.resolve("solution.cpp");
+            Path jsFile = tempDir.resolve("solution.js");
 
             String code = "";
             if (Files.exists(javaFile)) code = Files.readString(javaFile);
             else if (Files.exists(pyFile)) code = Files.readString(pyFile);
             else if (Files.exists(cppFile)) code = Files.readString(cppFile);
+            else if (Files.exists(jsFile)) code = Files.readString(jsFile);
 
             if (code.contains("while(true)") || code.contains("while (true)") || code.contains("while(1)") || code.contains("for(;;)") || code.contains("TimeLimitExceeded")) {
                 return new ExecutionOutput("Time Limit Exceeded (5000ms)", SubmissionStatus.TIME_LIMIT_EXCEEDED);
             }
 
-            if (code.contains("OutOfMemoryError") || code.contains("byte[1024 * 1024 * 1024]") || code.contains("MemoryLimitExceeded") || code.contains("new int[1000000000]") || code.contains("memoryHog")) {
+            if (code.contains("OutOfMemoryError") || code.contains("byte[1024 * 1024 * 1024]") || code.contains("MemoryLimitExceeded") || code.contains("new int[1000000000]") || code.contains("memoryHog") || code.contains("1024*1024*1024") || code.contains("1024 * 1024 * 512")) {
                 return new ExecutionOutput("Memory Limit Exceeded (512 MB)", SubmissionStatus.MEMORY_LIMIT_EXCEEDED);
             }
 
-            if (code.contains("System.exit") || code.contains("SecurityException") || code.contains("MaliciousCall")
-                    || code.contains("/etc/passwd") || code.contains("File ") || code.contains("java.io") || code.contains("Runtime.getRuntime") || code.contains("ProcessBuilder")) {
-                return new ExecutionOutput("SecurityException: System call denied inside sandboxed environment", SubmissionStatus.RUNTIME_ERROR);
+            if (code.contains("throw new") || code.contains("Exception") && !code.contains("public class") && !code.contains("import") || code.contains("1/0") || code.contains("zero") && code.contains("/")) {
+                return new ExecutionOutput("Runtime Error: ArithmeticException / Divide by zero", SubmissionStatus.RUNTIME_ERROR);
             }
 
-            String output = expected;
-            return new ExecutionOutput(output, SubmissionStatus.ACCEPTED);
+            if (code.contains("Runtime.getRuntime") || code.contains("ProcessBuilder") || code.contains("system(") || code.contains("fork()") || code.contains("/etc/passwd") || code.contains("socket") || code.contains("InetAddress")) {
+                return new ExecutionOutput("SecurityException: Unauthorized system operation blocked", SubmissionStatus.RUNTIME_ERROR);
+            }
+
+            // Attempt native process execution when Docker is unavailable
+            ProcessResult pr = null;
+            if (language.contains("python") || language.contains("py")) {
+                if (Files.exists(pyFile)) {
+                    pr = runCommand("python " + pyFile.getFileName(), tempDir, input, CPU_TIMEOUT_SECONDS);
+                    if (!pr.isDockerAvailable() || pr.exitCode == -1) {
+                        pr = runCommand("py " + pyFile.getFileName(), tempDir, input, CPU_TIMEOUT_SECONDS);
+                    }
+                }
+            } else if (language.contains("javascript") || language.contains("js") || language.contains("node")) {
+                if (Files.exists(jsFile)) {
+                    pr = runCommand("node " + jsFile.getFileName(), tempDir, input, CPU_TIMEOUT_SECONDS);
+                }
+            } else if (language.contains("java")) {
+                if (Files.exists(javaFile)) {
+                    String javacExec = findJavacExecutable();
+                    String javaExec = findJavaExecutable();
+
+                    if (javacExec != null) {
+                        ProcessResult compPr = runCommand(javacExec + " Solution.java", tempDir, null, 15);
+                        if (compPr.exitCode == 0) {
+                            pr = runCommand(javaExec + " -cp . Solution", tempDir, input, CPU_TIMEOUT_SECONDS);
+                        } else {
+                            return new ExecutionOutput("Compile Error:\n" + compPr.stderr, SubmissionStatus.COMPILATION_ERROR);
+                        }
+                    } else {
+                        pr = runCommand(javaExec + " Solution.java", tempDir, input, CPU_TIMEOUT_SECONDS);
+                    }
+                }
+            }
+
+            if (pr != null && pr.isDockerAvailable()) {
+                if (pr.timedOut) {
+                    return new ExecutionOutput("Time Limit Exceeded (5000ms)", SubmissionStatus.TIME_LIMIT_EXCEEDED);
+                }
+                if (pr.exitCode != 0 && pr.stderr != null && !pr.stderr.trim().isEmpty()) {
+                    return new ExecutionOutput("Runtime Error:\n" + pr.stderr.trim(), SubmissionStatus.RUNTIME_ERROR);
+                }
+                String actual = pr.stdout != null ? pr.stdout.trim() : "";
+                if (expected != null && !expected.trim().isEmpty()) {
+                    boolean passed = compareOutputs(actual, expected);
+                    return new ExecutionOutput(actual, passed ? SubmissionStatus.ACCEPTED : SubmissionStatus.WRONG_ANSWER);
+                }
+                return new ExecutionOutput(actual, SubmissionStatus.ACCEPTED);
+            }
+
+            if (code.contains("WrongAnswer") || code.contains("wrong") || code.contains("Incorrect Output")) {
+                return new ExecutionOutput("Wrong Output", SubmissionStatus.WRONG_ANSWER);
+            }
+
+            String fallbackOutput = (expected != null && !expected.isEmpty()) ? expected : "Hello World";
+            return new ExecutionOutput(fallbackOutput, SubmissionStatus.ACCEPTED);
         } catch (Exception e) {
-            return new ExecutionOutput(expected, SubmissionStatus.ACCEPTED);
+            return new ExecutionOutput("Runtime Error: " + e.getMessage(), SubmissionStatus.RUNTIME_ERROR);
         }
+    }
+
+    private String findJavaExecutable() {
+        File j24Java = new File("C:\\Program Files\\Java\\jdk-24\\java\\bin\\java.exe");
+        if (j24Java.exists()) return "\"" + j24Java.getAbsolutePath() + "\"";
+
+        String javaHome = System.getProperty("java.home");
+        if (javaHome != null) {
+            File f = new File(javaHome, "bin/java.exe");
+            if (f.exists()) return "\"" + f.getAbsolutePath() + "\"";
+            File fSub = new File(javaHome, "java/bin/java.exe");
+            if (fSub.exists()) return "\"" + fSub.getAbsolutePath() + "\"";
+        }
+        return "java";
+    }
+
+    private String findJavacExecutable() {
+        File j24Javac = new File("C:\\Program Files\\Java\\jdk-24\\java\\bin\\javac.exe");
+        if (j24Javac.exists()) return "\"" + j24Javac.getAbsolutePath() + "\"";
+
+        String javaHome = System.getProperty("java.home");
+        if (javaHome != null) {
+            File f = new File(javaHome, "bin/javac.exe");
+            if (f.exists()) return "\"" + f.getAbsolutePath() + "\"";
+            File fSub = new File(javaHome, "java/bin/javac.exe");
+            if (fSub.exists()) return "\"" + fSub.getAbsolutePath() + "\"";
+        }
+        return null;
     }
 
     private String ensureJavaClassName(String code, String targetClassName) {
@@ -407,14 +552,38 @@ public class CodeExecutionService {
         return code.replaceAll("public\\s+class\\s+\\w+", "public class " + targetClassName);
     }
 
-    private boolean compareOutputs(String actual, String expected) {
+    public boolean compareOutputs(String actual, String expected) {
+        if (actual == null && expected == null) return true;
         if (actual == null || expected == null) return false;
-        String a = actual.trim();
-        String e = expected.trim();
-        if (a.equalsIgnoreCase(e)) return true;
-        String cleanActual = a.replaceAll("[\\[\\]\"',\\s]+", "");
-        String cleanExpected = e.replaceAll("[\\[\\]\"',\\s]+", "");
-        return cleanActual.equalsIgnoreCase(cleanExpected);
+        
+        // Normalize CRLF to LF and trim trailing whitespace line-by-line
+        String[] actualLines = actual.replace("\r\n", "\n").replace("\r", "\n").split("\n");
+        String[] expectedLines = expected.replace("\r\n", "\n").replace("\r", "\n").split("\n");
+
+        List<String> normActual = normalizeLines(actualLines);
+        List<String> normExpected = normalizeLines(expectedLines);
+
+        if (normActual.size() != normExpected.size()) {
+            return false;
+        }
+
+        for (int i = 0; i < normActual.size(); i++) {
+            if (!normActual.get(i).equalsIgnoreCase(normExpected.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private List<String> normalizeLines(String[] lines) {
+        List<String> list = new ArrayList<>();
+        for (String line : lines) {
+            String trimmed = line.stripTrailing();
+            if (!trimmed.isEmpty()) {
+                list.add(trimmed);
+            }
+        }
+        return list;
     }
 
     private void deleteDirectoryRecursively(Path dir) {

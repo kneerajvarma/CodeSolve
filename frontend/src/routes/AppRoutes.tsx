@@ -16,12 +16,19 @@ import { ContestListPage } from '../pages/contests/ContestListPage';
 import { ContestDetailPage } from '../pages/contests/ContestDetailPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 
+import { CertificateVerifyPage } from '../pages/certificate/CertificateVerifyPage';
+import { LandingPage } from '../pages/landing/LandingPage';
+
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
       <Route path="/" element={<RootLayout />}>
-        {/* Default Redirect to Problems */}
-        <Route index element={<Navigate to="/problems" replace />} />
+        {/* Default Landing Page as Root */}
+        <Route index element={<LandingPage />} />
+
+        {/* Pre-Login Interactive Showcase Routes */}
+        <Route path="welcome" element={<LandingPage />} />
+        <Route path="landing" element={<LandingPage />} />
 
         {/* Public Auth Routes */}
         <Route path="login" element={<LoginPage />} />
@@ -45,6 +52,10 @@ export const AppRoutes: React.FC = () => {
 
         {/* Public Leaderboard Route */}
         <Route path="leaderboard" element={<LeaderboardPage />} />
+
+        {/* Certificate Verification Routes */}
+        <Route path="certificate" element={<CertificateVerifyPage />} />
+        <Route path="certificate/verify/:certId" element={<CertificateVerifyPage />} />
 
         {/* Protected Dashboard & User Routes */}
         <Route

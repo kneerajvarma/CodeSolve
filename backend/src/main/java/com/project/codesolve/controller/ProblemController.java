@@ -30,8 +30,14 @@ public class ProblemController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get problem by ID", description = "Retrieves details for a specific problem by ID")
-    public ResponseEntity<Problem> getProblemById(@PathVariable Long id) {
-        return problemService.getProblemById(id)
+    public ResponseEntity<Problem> getProblemById(@PathVariable String id) {
+        java.util.Optional<Problem> problem;
+        try {
+            problem = problemService.getProblemById(Long.parseLong(id));
+        } catch (NumberFormatException ignored) {
+            problem = problemService.getProblemBySlug(id);
+        }
+        return problem
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }

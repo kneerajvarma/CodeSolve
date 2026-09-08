@@ -1,206 +1,312 @@
 {
 	"info": {
 		"_postman_id": "c1f72e3a-9e12-4011-b924-codesolve001",
-		"name": "CodeSolve Backend API - Module 1 Auth Flow",
-		"description": "Postman Collection for testing Spring Boot JWT Authentication API (Module 1)",
+		"name": "CodeSolve Backend API - Milestone 2 Complete Suite",
+		"description": "Postman Collection for testing Spring Boot REST APIs (Auth, Problem CRUD, Execution Engine, Submissions, Leaderboards, User Stats)",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"item": [
 		{
-			"name": "User Registration (User)",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"username\": \"alex_coder\",\n  \"email\": \"alex@gmail.com\",\n  \"password\": \"alex123\"\n}"
-				},
-				"url": {
-					"raw": "http://localhost:8081/api/v1/auth/register",
-					"protocol": "http",
-					"host": [
-						"localhost"
-					],
-					"port": "8081",
-					"path": [
-						"api",
-						"v1",
-						"auth",
-						"register"
-					]
-				}
-			},
-			"response": []
-		},
-		{
-			"name": "User Registration (Admin)",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"username\": \"admin_lead\",\n  \"email\": \"admin.codesolve@gmail.com\",\n  \"password\": \"admin123\",\n  \"role\": \"admin\"\n}"
-				},
-				"url": {
-					"raw": "http://localhost:8081/api/v1/auth/register",
-					"protocol": "http",
-					"host": [
-						"localhost"
-					],
-					"port": "8081",
-					"path": [
-						"api",
-						"v1",
-						"auth",
-						"register"
-					]
-				}
-			},
-			"response": []
-		},
-		{
-			"name": "User Login",
-			"event": [
+			"name": "1. Authentication & Profile APIs",
+			"item": [
 				{
-					"listen": "test",
-					"script": {
-						"exec": [
-							"var jsonData = pm.response.json();",
-							"if (jsonData.token) {",
-							"    pm.environment.set(\"jwt_token\", jsonData.token);",
-							"}"
+					"name": "User Registration",
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "Content-Type", "value": "application/json" }
 						],
-						"type": "text/javascript"
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"alex_coder\",\n  \"email\": \"alex@gmail.com\",\n  \"password\": \"alex123\"\n}"
+						},
+						"url": {
+							"raw": "http://localhost:8081/api/v1/auth/register",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "auth", "register"]
+						}
 					}
-				}
-			],
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
-					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"email\": \"alex@gmail.com\",\n  \"password\": \"alex123\"\n}"
 				},
-				"url": {
-					"raw": "http://localhost:8081/api/v1/auth/login",
-					"protocol": "http",
-					"host": [
-						"localhost"
+				{
+					"name": "User Login",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"var jsonData = pm.response.json();",
+									"if (jsonData.token) {",
+									"    pm.environment.set(\"jwt_token\", jsonData.token);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
 					],
-					"port": "8081",
-					"path": [
-						"api",
-						"v1",
-						"auth",
-						"login"
-					]
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"alex@gmail.com\",\n  \"password\": \"alex123\"\n}"
+						},
+						"url": {
+							"raw": "http://localhost:8081/api/v1/auth/login",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "auth", "login"]
+						}
+					}
+				},
+				{
+					"name": "Get Current User Profile",
+					"request": {
+						"method": "GET",
+						"header": [
+							{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+						],
+						"url": {
+							"raw": "http://localhost:8081/api/v1/auth/profile",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "auth", "profile"]
+						}
+					}
+				},
+				{
+					"name": "Get User Performance Stats",
+					"request": {
+						"method": "GET",
+						"header": [
+							{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+						],
+						"url": {
+							"raw": "http://localhost:8081/api/v1/auth/profile/stats",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "auth", "profile", "stats"]
+						}
+					}
 				}
-			},
-			"response": []
+			]
 		},
 		{
-			"name": "Get Current User Profile (Protected)",
-			"request": {
-				"method": "GET",
-				"header": [
-					{
-						"key": "Authorization",
-						"value": "Bearer {{jwt_token}}"
+			"name": "2. Problem Management APIs (CRUD)",
+			"item": [
+				{
+					"name": "Get All Coding Problems",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "http://localhost:8081/api/v1/problems",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "problems"]
+						}
 					}
-				],
-				"url": {
-					"raw": "http://localhost:8081/api/v1/auth/profile",
-					"protocol": "http",
-					"host": [
-						"localhost"
-					],
-					"port": "8081",
-					"path": [
-						"api",
-						"v1",
-						"auth",
-						"profile"
-					]
+				},
+				{
+					"name": "Get Problem By ID / Slug",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "http://localhost:8081/api/v1/problems/1",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "problems", "1"]
+						}
+					}
+				},
+				{
+					"name": "Create Problem (Admin Only)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "Content-Type", "value": "application/json" },
+							{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"problem\": {\n    \"title\": \"Check Palindrome String\",\n    \"slug\": \"check-palindrome-string\",\n    \"description\": \"Determine if a given string is a palindrome.\",\n    \"difficulty\": \"EASY\",\n    \"category\": \"Strings\",\n    \"acceptance\": \"80.0%\",\n    \"status\": \"UNSOLVED\"\n  },\n  \"testCases\": [\n    { \"input\": \"racecar\", \"expectedOutput\": \"true\", \"isHidden\": false },\n    { \"input\": \"hello\", \"expectedOutput\": \"false\", \"isHidden\": true }\n  ]\n}"
+						},
+						"url": {
+							"raw": "http://localhost:8081/api/v1/admin/problems",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "admin", "problems"]
+						}
+					}
+				},
+				{
+					"name": "Update Problem (Admin Only)",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{ "key": "Content-Type", "value": "application/json" },
+							{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"problem\": {\n    \"id\": 1,\n    \"title\": \"Two Sum Optimized\",\n    \"slug\": \"two-sum\",\n    \"description\": \"Find two numbers in array that add up to target.\",\n    \"difficulty\": \"EASY\",\n    \"category\": \"Arrays\"\n  }\n}"
+						},
+						"url": {
+							"raw": "http://localhost:8081/api/v1/admin/problems/1",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "admin", "problems", "1"]
+						}
+					}
+				},
+				{
+					"name": "Delete Problem (Admin Only)",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+						],
+						"url": {
+							"raw": "http://localhost:8081/api/v1/admin/problems/99",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "admin", "problems", "99"]
+						}
+					}
 				}
-			},
-			"response": []
+			]
 		},
 		{
-			"name": "Invalid Credentials Test (Failure Case)",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
+			"name": "3. Code Execution & Submission Engine",
+			"item": [
+				{
+					"name": "Run Code Realtime Sandbox",
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "Content-Type", "value": "application/json" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"problemId\": \"1\",\n  \"language\": \"java\",\n  \"code\": \"public class Solution { public static void main(String[] args) { System.out.println(\\\"0 1\\\"); } }\",\n  \"customInput\": \"nums = [2, 7, 11, 15], target = 9\"\n}"
+						},
+						"url": {
+							"raw": "http://localhost:8081/api/v1/submissions/run",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "submissions", "run"]
+						}
 					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"email\": \"alex@gmail.com\",\n  \"password\": \"wrongpass\"\n}"
 				},
-				"url": {
-					"raw": "http://localhost:8081/api/v1/auth/login",
-					"protocol": "http",
-					"host": [
-						"localhost"
-					],
-					"port": "8081",
-					"path": [
-						"api",
-						"v1",
-						"auth",
-						"login"
-					]
+				{
+					"name": "Submit Solution",
+					"request": {
+						"method": "POST",
+						"header": [
+							{ "key": "Content-Type", "value": "application/json" },
+							{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"problemId\": \"1\",\n  \"language\": \"java\",\n  \"code\": \"public class Solution { public static void main(String[] args) { System.out.println(\\\"0 1\\\"); } }\"\n}"
+						},
+						"url": {
+							"raw": "http://localhost:8081/api/v1/submissions/submit",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "submissions", "submit"]
+						}
+					}
+				},
+				{
+					"name": "Get User Submission History",
+					"request": {
+						"method": "GET",
+						"header": [
+							{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+						],
+						"url": {
+							"raw": "http://localhost:8081/api/v1/submissions/history",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "submissions", "history"]
+						}
+					}
+				},
+				{
+					"name": "Get Submission Details By ID",
+					"request": {
+						"method": "GET",
+						"header": [
+							{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+						],
+						"url": {
+							"raw": "http://localhost:8081/api/v1/submissions/1",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "submissions", "1"]
+						}
+					}
 				}
-			},
-			"response": []
+			]
 		},
 		{
-			"name": "Duplicate Registration Test (Failure Case)",
-			"request": {
-				"method": "POST",
-				"header": [
-					{
-						"key": "Content-Type",
-						"value": "application/json"
+			"name": "4. Leaderboard & Rankings APIs",
+			"item": [
+				{
+					"name": "Get Global Leaderboard",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "http://localhost:8081/api/v1/leaderboard",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "leaderboard"]
+						}
 					}
-				],
-				"body": {
-					"mode": "raw",
-					"raw": "{\n  \"username\": \"alex_coder\",\n  \"email\": \"alex@gmail.com\",\n  \"password\": \"alex123\"\n}"
 				},
-				"url": {
-					"raw": "http://localhost:8081/api/v1/auth/register",
-					"protocol": "http",
-					"host": [
-						"localhost"
-					],
-					"port": "8081",
-					"path": [
-						"api",
-						"v1",
-						"auth",
-						"register"
-					]
+				{
+					"name": "Get Weekly Leaderboard",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "http://localhost:8081/api/v1/leaderboard/weekly",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "leaderboard", "weekly"]
+						}
+					}
+				},
+				{
+					"name": "Get Language Leaderboard (Java)",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "http://localhost:8081/api/v1/leaderboard/language/java",
+							"protocol": "http",
+							"host": ["localhost"],
+							"port": "8081",
+							"path": ["api", "v1", "leaderboard", "language", "java"]
+						}
+					}
 				}
-			},
-			"response": []
+			]
 		}
 	]
 }

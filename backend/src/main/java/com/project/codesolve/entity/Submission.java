@@ -6,7 +6,11 @@ import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "submissions")
+@Table(name = "submissions", indexes = {
+    @Index(name = "idx_submissions_user_id", columnList = "user_id"),
+    @Index(name = "idx_submissions_problem_id", columnList = "problem_id"),
+    @Index(name = "idx_submissions_status", columnList = "status")
+})
 public class Submission {
 
     @Id
@@ -30,6 +34,9 @@ public class Submission {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
     private SubmissionStatus status = SubmissionStatus.PENDING;
+
+    @Column(name = "compilation_error", columnDefinition = "TEXT")
+    private String compilationError;
 
     @Column(name = "execution_time")
     private Integer executionTime = 0;
@@ -79,6 +86,9 @@ public class Submission {
     public String getCode() { return code; }
     public void setCode(String code) { this.code = code; }
 
+    public String getSourceCode() { return code; }
+    public void setSourceCode(String sourceCode) { this.code = sourceCode; }
+
     public String getLanguage() { return language; }
     public void setLanguage(String language) { this.language = language; }
 
@@ -95,6 +105,9 @@ public class Submission {
             this.status = SubmissionStatus.PENDING;
         }
     }
+
+    public String getCompilationError() { return compilationError; }
+    public void setCompilationError(String compilationError) { this.compilationError = compilationError; }
 
     public Integer getExecutionTime() { return executionTime; }
     public void setExecutionTime(Integer executionTime) { this.executionTime = executionTime; }

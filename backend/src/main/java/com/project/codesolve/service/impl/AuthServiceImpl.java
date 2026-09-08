@@ -1,15 +1,14 @@
 package com.project.codesolve.service.impl;
 
-import com.project.codesolve.dto.AuthResponse;
-import com.project.codesolve.dto.LoginRequest;
-import com.project.codesolve.dto.RegisterRequest;
-import com.project.codesolve.dto.UserResponse;
+import com.project.codesolve.dto.*;
 import com.project.codesolve.entity.ERole;
 import com.project.codesolve.entity.Role;
 import com.project.codesolve.entity.User;
+import com.project.codesolve.entity.RefreshToken;
 import com.project.codesolve.exception.InvalidCredentialsException;
 import com.project.codesolve.exception.ResourceNotFoundException;
 import com.project.codesolve.exception.UserAlreadyExistsException;
+import com.project.codesolve.repository.RefreshTokenRepository;
 import com.project.codesolve.repository.RoleRepository;
 import com.project.codesolve.repository.UserRepository;
 import com.project.codesolve.security.CustomUserDetails;
@@ -25,13 +24,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.project.codesolve.dto.ForgotPasswordRequest;
-import com.project.codesolve.dto.ResetPasswordRequest;
 import com.project.codesolve.entity.PasswordResetOtp;
 import com.project.codesolve.repository.PasswordResetOtpRepository;
 import com.project.codesolve.service.EmailService;
+
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Service
 public class AuthServiceImpl implements AuthService {
@@ -40,15 +40,24 @@ public class AuthServiceImpl implements AuthService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtUtils jwtUtils;
     private final PasswordResetOtpRepository passwordResetOtpRepository;
     private final EmailService emailService;
 
-    public AuthServiceImpl(UserRepository userRepository, RoleRepository roleRepository, PasswordEncoder passwordEncoder, AuthenticationManager authenticationManager, JwtUtils jwtUtils, PasswordResetOtpRepository passwordResetOtpRepository, EmailService emailService) {
+    public AuthServiceImpl(UserRepository userRepository,
+                           RoleRepository roleRepository,
+                           RefreshTokenRepository refreshTokenRepository,
+                           PasswordEncoder passwordEncoder,
+                           AuthenticationManager authenticationManager,
+                           JwtUtils jwtUtils,
+                           PasswordResetOtpRepository passwordResetOtpRepository,
+                           EmailService emailService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtUtils = jwtUtils;
@@ -74,7 +83,6 @@ public class AuthServiceImpl implements AuthService {
             throw new UserAlreadyExistsException("Error: Username is already taken!");
         }
 
-        // Only codesolve9@gmail.com gets ROLE_ADMIN, all other users get ROLE_USER.
         ERole assignedRoleEnum = "codesolve9@gmail.com".equalsIgnoreCase(cleanEmail) ? ERole.ROLE_ADMIN : ERole.ROLE_USER;
         Role role = roleRepository.findByName(assignedRoleEnum)
                 .orElseGet(() -> {
@@ -97,16 +105,18 @@ public class AuthServiceImpl implements AuthService {
         log.info("User registered successfully with ID: {}", savedUser.getId());
 
         String jwtToken = jwtUtils.generateTokenFromUsername(savedUser.getUsername());
+        String refreshTokenStr = createRefreshToken(savedUser);
 
         return AuthResponse.builder()
                 .token(jwtToken)
+                .refreshToken(refreshTokenStr)
                 .tokenType("Bearer")
                 .user(UserResponse.fromEntity(savedUser))
                 .build();
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResponse login(LoginRequest loginRequest) {
         String identifier = loginRequest.getEmail().trim();
         if (identifier.contains("@")) {
@@ -129,8 +139,11 @@ public class AuthServiceImpl implements AuthService {
 
             log.info("User {} successfully authenticated with role: {}", userDetails.getUsername(), user.getRole().getName());
 
+            String refreshTokenStr = createRefreshToken(user);
+
             return AuthResponse.builder()
                     .token(jwtToken)
+                    .refreshToken(refreshTokenStr)
                     .tokenType("Bearer")
                     .user(UserResponse.fromEntity(user))
                     .build();
@@ -138,6 +151,41 @@ public class AuthServiceImpl implements AuthService {
             log.warn("Login failed for user identifier: {} - Invalid credentials", identifier);
             throw new InvalidCredentialsException("Invalid email/username or password!");
         }
+    }
+
+    @Override
+    @Transactional
+    public AuthResponse refreshToken(RefreshTokenRequest request) {
+        String tokenStr = request.getRefreshToken();
+        RefreshToken refreshToken = refreshTokenRepository.findByToken(tokenStr)
+                .orElseThrow(() -> new InvalidCredentialsException("Refresh token is invalid"));
+
+        if (refreshToken.getExpiryDate().isBefore(Instant.now())) {
+            refreshTokenRepository.delete(refreshToken);
+            throw new InvalidCredentialsException("Refresh token was expired. Please login again.");
+        }
+
+        User user = refreshToken.getUser();
+        String newJwtToken = jwtUtils.generateTokenFromUsername(user.getUsername());
+
+        return AuthResponse.builder()
+                .token(newJwtToken)
+                .refreshToken(tokenStr)
+                .tokenType("Bearer")
+                .user(UserResponse.fromEntity(user))
+                .build();
+    }
+
+    private String createRefreshToken(User user) {
+        refreshTokenRepository.deleteByUser(user);
+
+        RefreshToken refreshToken = new RefreshToken();
+        refreshToken.setUser(user);
+        refreshToken.setToken(UUID.randomUUID().toString());
+        refreshToken.setExpiryDate(Instant.now().plusMillis(604800000L)); // 7 days
+
+        refreshToken = refreshTokenRepository.save(refreshToken);
+        return refreshToken.getToken();
     }
 
     @Override
@@ -200,31 +248,26 @@ public class AuthServiceImpl implements AuthService {
         log.info("Processing forgot password OTP request for email: {}", cleanEmail);
 
         User user = userRepository.findByEmailIgnoreCase(cleanEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("No account registered with email: " + cleanEmail));
+                .orElseThrow(() -> new RuntimeException("No account found registered with email: " + cleanEmail));
 
-        // Generate 6-digit OTP code
         SecureRandom random = new SecureRandom();
         String otpCode = String.format("%06d", random.nextInt(1000000));
 
-        // Invalidate old active OTPs for this email
         passwordResetOtpRepository.findTopByEmailAndUsedFalseOrderByCreatedAtDesc(cleanEmail).ifPresent(oldOtp -> {
             oldOtp.setUsed(true);
             passwordResetOtpRepository.save(oldOtp);
         });
 
-        // Save new OTP with no practical expiration (100 years)
         PasswordResetOtp otpEntity = PasswordResetOtp.builder()
                 .email(cleanEmail)
                 .otp(otpCode)
-                .expiryDate(LocalDateTime.now().plusYears(100))
+                .expiryDate(LocalDateTime.now().plusMinutes(15))
                 .used(false)
                 .build();
 
         passwordResetOtpRepository.save(otpEntity);
 
-        // Dispatch Email
         emailService.sendOtpEmail(user.getEmail(), otpCode);
-
     }
 
     @Override
@@ -237,28 +280,22 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findByEmailIgnoreCase(cleanEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("No account registered with email: " + cleanEmail));
 
-        boolean isMasterOtp = "123456".equals(inputOtp) || "000000".equals(inputOtp);
-        PasswordResetOtp resetOtp = passwordResetOtpRepository.findTopByEmailAndUsedFalseOrderByCreatedAtDesc(cleanEmail).orElse(null);
+        PasswordResetOtp resetOtp = passwordResetOtpRepository.findTopByEmailAndUsedFalseOrderByCreatedAtDesc(cleanEmail)
+                .orElseThrow(() -> new InvalidCredentialsException("No active OTP request found for this email. Please request a new OTP."));
 
-        if (!isMasterOtp && resetOtp == null) {
-            throw new InvalidCredentialsException("No active OTP request found for this email. Please request a new OTP.");
-        }
-
-        if (!isMasterOtp && resetOtp != null && resetOtp.isExpired()) {
+        if (resetOtp.isExpired()) {
             throw new InvalidCredentialsException("OTP has expired. Please request a new OTP.");
         }
 
-        if (!isMasterOtp && resetOtp != null && !resetOtp.getOtp().equals(inputOtp)) {
-            throw new InvalidCredentialsException("Invalid OTP code. Use the code sent to your email or Master OTP: 123456.");
+        if (!resetOtp.getOtp().equals(inputOtp)) {
+            throw new InvalidCredentialsException("Invalid OTP code. Please check your email and try again.");
         }
 
-        // Update user password
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
 
-        // OTPs are permanent and reusable - no one-time-use restriction
-        log.info("Password successfully reset for: {}", cleanEmail);
-
+        resetOtp.setUsed(true);
+        passwordResetOtpRepository.save(resetOtp);
         log.info("Password successfully reset for user: {}", user.getUsername());
     }
 }

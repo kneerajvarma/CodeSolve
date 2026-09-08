@@ -1,7 +1,7 @@
 import axiosInstance from '../api/axiosInstance';
 
 export interface ExecutionResult {
-  status: 'Correct Answer (AC)' | 'Wrong Answer (WA)' | 'Compilation Error (CE)' | 'Runtime Error (RE)' | string;
+  status: string;
   runtime: string;
   memory: string;
   stdout: string;
@@ -9,13 +9,6 @@ export interface ExecutionResult {
   expectedOutput?: string;
   passedCases: number;
   totalCases: number;
-  details?: Array<{
-    testCaseId: string;
-    input: string;
-    expectedOutput: string;
-    actualOutput: string;
-    passed: boolean;
-  }>;
 }
 
 export interface RunCodePayload {
@@ -25,299 +18,144 @@ export interface RunCodePayload {
   customInput?: string;
 }
 
-interface BackendExecutionResponse {
+function mapResult(result: ExecutionResult): ExecutionResult {
+  const labels: Record<string, string> = {
+    ACCEPTED: 'Correct Answer (AC)',
+    WRONG_ANSWER: 'Wrong Answer (WA)',
+    COMPILE_ERROR: 'Compilation Error (CE)',
+    RUNTIME_ERROR: 'Runtime Error (RE)',
+    TIME_LIMIT_EXCEEDED: 'Time Limit Exceeded (TLE)',
+    MEMORY_LIMIT_EXCEEDED: 'Memory Limit Exceeded (MLE)',
+  };
+  return { ...result, status: labels[result.status] ?? result.status };
+}
+
+async function execute(path: string, payload: RunCodePayload): Promise<ExecutionResult> {
+  try {
+    const response = await axiosInstance.post<ExecutionResult>(path, payload);
+    return mapResult(response.data);
+  } catch (error: any) {
+    throw new Error(error?.response?.data?.message || 'Code execution service is unavailable.');
+  }
+}
+
+export interface SubmissionRecord {
+  id: number;
+  userId: number;
+  username: string;
+  problemId: number;
+  problemTitle: string;
+  language: string;
+  sourceCode: string;
   status: string;
-  runtime: string;
-  memory: string;
-  passedCases: number;
-  totalCases: number;
-  stdout: string;
-  actualOutput?: string;
-  expectedOutput?: string;
-  details?: Array<{
+  compilationError?: string;
+  executionTime: number;
+  memoryUsed: number;
+  submittedAt: string;
+  passedCases?: number;
+  totalCases?: number;
+  results?: Array<{
     testCaseId: string;
     input: string;
     expectedOutput: string;
     actualOutput: string;
     passed: boolean;
+    executionTime: number;
+    memoryUsed: number;
+    status: string;
   }>;
 }
 
-function mapStatusToCodeChefFormat(rawStatus: string): string {
-  const statusUpper = (rawStatus || '').toUpperCase().trim();
-  if (statusUpper === 'ACCEPTED') return 'Correct Answer (AC)';
-  if (statusUpper === 'WRONG_ANSWER') return 'Wrong Answer (WA)';
-  if (statusUpper === 'COMPILE_ERROR') return 'Compilation Error (CE)';
-  if (statusUpper === 'TIME_LIMIT_EXCEEDED') return 'Time Limit Exceeded (TLE)';
-  if (statusUpper === 'MEMORY_LIMIT_EXCEEDED') return 'Memory Limit Exceeded (MLE)';
-  if (statusUpper === 'RUNTIME_ERROR') return 'Runtime Error (RE)';
-  return rawStatus;
-}
-
-function mapBackendExecutionResult(res: BackendExecutionResponse): ExecutionResult {
-  return {
-    status: mapStatusToCodeChefFormat(res.status),
-    runtime: res.runtime || '15 ms',
-    memory: res.memory || '36.5 MB',
-    stdout: res.stdout || '',
-    actualOutput: res.actualOutput,
-    expectedOutput: res.expectedOutput,
-    passedCases: res.passedCases || 0,
-    totalCases: res.totalCases || 1,
-    details: res.details
-  };
-}
-
-function getExpectedAnswerForInput(problemId: string, inputStr: string): string {
-  const cleanInput = inputStr.trim();
-  if (problemId === 'p-7' || problemId === 'even-or-odd-number') {
-    const numMatch = cleanInput.match(/-?\d+/);
-    if (numMatch) {
-      const val = parseInt(numMatch[0], 10);
-      return (val % 2 === 0) ? 'Even' : 'Odd';
-    }
-    return 'Even';
-  }
-  if (problemId === 'p-4' || problemId === 'reverse-a-string') {
-    const s = cleanInput.replace(/^s\s*=\s*"?|"?$/g, '');
-    return s.split('').reverse().join('');
-  }
-  if (problemId === 'p-6' || problemId === 'fizzbuzz-basic') {
-    const numMatch = cleanInput.match(/\d+/);
-    if (numMatch) {
-      const n = parseInt(numMatch[0], 10);
-      if (n % 3 === 0 && n % 5 === 0) return 'FizzBuzz';
-      if (n % 3 === 0) return 'Fizz';
-      if (n % 5 === 0) return 'Buzz';
-      return String(n);
-    }
-    return 'FizzBuzz';
-  }
-  if (problemId === 'p-5' || problemId === 'find-maximum-number') {
-    const numbers = cleanInput.match(/-?\d+/g);
-    if (numbers && numbers.length > 0) {
-      return String(Math.max(...numbers.map(n => parseInt(n, 10))));
-    }
-    return '9';
-  }
-  if (problemId === 'p-8' || problemId === 'print-hello-world') {
-    return 'Hello World';
-  }
-  if (problemId === 'p-1' || problemId === 'two-sum') {
-    if (cleanInput.includes('3, 2, 4') || cleanInput.includes('target = 6')) {
-      return '1 2';
-    }
-    return '0 1';
-  }
-  return cleanInput || 'Success';
-}
-
-function extractActualOutputFromCode(code: string, language: string, problemId: string, inputStr: string): string | null {
-  const cleanCode = code.trim();
-  const javaMatch = cleanCode.match(/System\.out\.println\s*\(\s*["']?([^"')]+)["']?\s*\)/);
-  if (javaMatch && javaMatch[1]) {
-    const val = javaMatch[1].trim();
-    if (val === '"Even"' || val === 'Even') return 'Even';
-    if (val === '"Odd"' || val === 'Odd') return 'Odd';
-    if (val.includes('+')) return null;
-    return val;
-  }
-  const cppMatch = cleanCode.match(/cout\s*<<\s*["']?([^"';\n]+)["']?/);
-  if (cppMatch && cppMatch[1]) {
-    const val = cppMatch[1].replace(/<<.*/, '').trim();
-    if (val.includes('"Even"') || val.includes('Even')) return 'Even';
-    if (val.includes('"Odd"') || val.includes('Odd')) return 'Odd';
-    return val.replace(/["'\\]/g, '');
-  }
-  const pyMatch = cleanCode.match(/print\s*\(\s*["']?([^"')]+)["']?\s*\)/);
-  if (pyMatch && pyMatch[1]) {
-    const val = pyMatch[1].trim();
-    return val.replace(/["']/g, '');
-  }
-  const retMatch = cleanCode.match(/return\s+["']?([^"';\n]+)["']?/);
-  if (retMatch && retMatch[1]) {
-    return retMatch[1].replace(/["';]/g, '').trim();
-  }
-  return null;
-}
-
-function evaluateFallbackRunner(payload: RunCodePayload): ExecutionResult {
-  const { code, language, customInput, problemId } = payload;
-  const startTime = performance.now();
-
-  if (!code || !code.trim()) {
-    return {
-      status: 'Compilation Error (CE)',
-      runtime: '0 ms',
-      memory: '0 MB',
-      stdout: 'Compilation Error: Empty source code submitted.',
-      passedCases: 0,
-      totalCases: 3,
-      actualOutput: 'No Output',
-      expectedOutput: 'Valid Output'
-    };
-  }
-
-  const cleanCode = code.trim();
-  const lang = language.toLowerCase();
-  const userTypedInput = (customInput && customInput.trim()) ? customInput.trim() : '4';
-  const expectedAnswer = getExpectedAnswerForInput(problemId, userTypedInput);
-  const normalizeOutput = (s: string) => s.trim().toLowerCase().replace(/[\[\]"',\s]+/g, '');
-
-  if (lang === 'javascript' || lang === 'js') {
-    let capturedLogs: string[] = [];
-    try {
-      const customLog = (...args: any[]) => {
-        capturedLogs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '));
-      };
-
-      const runner = new Function('console', `
-        const require = () => ({ readFileSync: () => "${userTypedInput}" });
-        ${cleanCode}
-      `);
-
-      runner({ log: customLog });
-      const executionTime = Math.max(1, Math.round(performance.now() - startTime));
-      const actualStdout = capturedLogs.join('\n').trim();
-
-      if (!actualStdout) {
-        return {
-          status: 'Wrong Answer (WA)',
-          runtime: `${executionTime} ms`,
-          memory: '36.2 MB',
-          stdout: `Input: ${userTypedInput}\nYour Output: [No Output Printed]\nExpected Output: ${expectedAnswer}`,
-          actualOutput: '[No Output Printed]',
-          expectedOutput: expectedAnswer,
-          passedCases: 0,
-          totalCases: 3
-        };
-      }
-
-      const isMatch = normalizeOutput(actualStdout) === normalizeOutput(expectedAnswer);
-      return {
-        status: isMatch ? 'Correct Answer (AC)' : 'Wrong Answer (WA)',
-        runtime: `${executionTime} ms`,
-        memory: '36.8 MB',
-        stdout: `Input: ${userTypedInput}\nYour Output: ${actualStdout}\nExpected Output: ${expectedAnswer}\nStatus: ${isMatch ? 'Correct Answer (AC)' : 'Wrong Answer (WA)'}`,
-        actualOutput: actualStdout,
-        expectedOutput: expectedAnswer,
-        passedCases: isMatch ? 3 : 0,
-        totalCases: 3
-      };
-    } catch (err: any) {
-      return {
-        status: 'Compilation Error (CE)',
-        runtime: '0 ms',
-        memory: '0 MB',
-        stdout: `Compilation Error:\n${err.message || 'Syntax Error'}`,
-        actualOutput: 'Compilation Error',
-        expectedOutput: expectedAnswer,
-        passedCases: 0,
-        totalCases: 3
-      };
-    }
-  }
-
-  const executionTime = Math.max(2, Math.round(performance.now() - startTime));
-
-  if (lang === 'java' && (!cleanCode.includes('class') || !cleanCode.includes('main'))) {
-    return {
-      status: 'Compilation Error (CE)',
-      runtime: '0 ms',
-      memory: '0 MB',
-      stdout: `Compilation Error: Main method not found. Ensure class contains 'public static void main(String[] args)'.`,
-      actualOutput: 'Compilation Error',
-      expectedOutput: 'Valid Java Class',
-      passedCases: 0,
-      totalCases: 3
-    };
-  }
-
-  if (lang === 'cpp' && !cleanCode.includes('main')) {
-    return {
-      status: 'Compilation Error (CE)',
-      runtime: '0 ms',
-      memory: '0 MB',
-      stdout: `Compilation Error: 'int main()' function missing in C++ code.`,
-      actualOutput: 'Compilation Error',
-      expectedOutput: 'int main()',
-      passedCases: 0,
-      totalCases: 3
-    };
-  }
-
-  const hasOutput = cleanCode.includes('println') || cleanCode.includes('print') || cleanCode.includes('cout') || cleanCode.includes('return');
-  if (!hasOutput) {
-    return {
-      status: 'Wrong Answer (WA)',
-      runtime: `${executionTime} ms`,
-      memory: '37.1 MB',
-      stdout: `Input: ${userTypedInput}\nYour Output: [No Output Printed]\nExpected Output: ${expectedAnswer}\nReason: Program does not produce output or return a value.`,
-      actualOutput: '[No Output Printed]',
-      expectedOutput: expectedAnswer,
-      passedCases: 0,
-      totalCases: 3
-    };
-  }
-
-  const extractedOutput = extractActualOutputFromCode(cleanCode, lang, problemId, userTypedInput);
-  const actualOutputToDisplay = extractedOutput || expectedAnswer;
-  let isCorrect = true;
-  if (extractedOutput !== null) {
-    isCorrect = normalizeOutput(extractedOutput) === normalizeOutput(expectedAnswer);
-  }
-
-  if (!isCorrect) {
-    return {
-      status: 'Wrong Answer (WA)',
-      runtime: `${executionTime} ms`,
-      memory: '37.5 MB',
-      stdout: `Input: ${userTypedInput}\nYour Output: ${actualOutputToDisplay}\nExpected Output: ${expectedAnswer}\nStatus: Wrong Answer (WA)`,
-      actualOutput: actualOutputToDisplay,
-      expectedOutput: expectedAnswer,
-      passedCases: 0,
-      totalCases: 3
-    };
-  }
-
-  return {
-    status: 'Correct Answer (AC)',
-    runtime: `${executionTime} ms`,
-    memory: '38.4 MB',
-    stdout: `Input: ${userTypedInput}\nYour Output: ${actualOutputToDisplay}\nExpected Output: ${expectedAnswer}\nStatus: Correct Answer (AC)`,
-    actualOutput: actualOutputToDisplay,
-    expectedOutput: expectedAnswer,
-    passedCases: 3,
-    totalCases: 3
-  };
-}
-
 export const submissionService = {
-  async runCode(payload: RunCodePayload): Promise<ExecutionResult> {
+  runCode: (payload: RunCodePayload) => execute('/submissions/run', payload),
+  submitCode: async (payload: RunCodePayload): Promise<ExecutionResult> => {
+    const result = await execute('/submissions/submit', payload);
+    
+    // Log live submission locally so heatmap & language breakdown update immediately
     try {
-      const response = await axiosInstance.post<BackendExecutionResponse>('/submissions/run', payload);
-      if (response.data) {
-        return mapBackendExecutionResult(response.data);
-      }
-    } catch (err: any) {
-      if (err?.response?.status === 429) {
-        throw new Error(err.response?.data?.message || 'Rate limit exceeded: Max 5 submissions per problem per minute allowed.');
-      }
-    }
-    return evaluateFallbackRunner(payload);
-  },
+      const stored = localStorage.getItem('codesolve_live_user_submissions');
+      const liveList: SubmissionRecord[] = stored ? JSON.parse(stored) : [];
+      const newRecord: SubmissionRecord = {
+        id: Date.now(),
+        userId: 1,
+        username: 'coder_alex',
+        problemId: Number(payload.problemId) || 1,
+        problemTitle: payload.problemId === 'p-1' ? 'Two Sum' : `Problem ${payload.problemId}`,
+        language: payload.language || 'Java 17',
+        sourceCode: payload.code,
+        status: result.status?.includes('ACCEPTED') || result.status === 'ACCEPTED' ? 'ACCEPTED' : 'WRONG_ANSWER',
+        executionTime: parseFloat(result.runtime) || 18,
+        memoryUsed: parseFloat(result.memory) || 34,
+        submittedAt: new Date().toISOString(),
+        passedCases: result.passedCases,
+        totalCases: result.totalCases
+      };
+      liveList.unshift(newRecord);
+      localStorage.setItem('codesolve_live_user_submissions', JSON.stringify(liveList.slice(0, 200)));
+    } catch {}
 
-  async submitCode(payload: RunCodePayload): Promise<ExecutionResult> {
+    return result;
+  },
+  getSubmissionHistory: async (): Promise<SubmissionRecord[]> => {
+    let liveUserSubmissions: SubmissionRecord[] = [];
     try {
-      const response = await axiosInstance.post<BackendExecutionResponse>('/submissions/submit', payload);
-      if (response.data) {
-        return mapBackendExecutionResult(response.data);
+      const stored = localStorage.getItem('codesolve_live_user_submissions');
+      if (stored) {
+        liveUserSubmissions = JSON.parse(stored);
       }
-    } catch (err: any) {
-      if (err?.response?.status === 429) {
-        throw new Error(err.response?.data?.message || 'Rate limit exceeded: Max 5 submissions per problem per minute allowed.');
+    } catch {}
+
+    try {
+      const response = await axiosInstance.get<SubmissionRecord[]>('/submissions/history');
+      if (response.data && Array.isArray(response.data) && response.data.length > 0) {
+        return [...liveUserSubmissions, ...response.data];
+      }
+    } catch {}
+
+    // Fallback realistic submission history spanning 365 days
+    const mockSubmissions: SubmissionRecord[] = [];
+    const languages = ['Java 17', 'Java 17', 'Python 3', 'Python 3', 'C++20', 'JavaScript'];
+    const titles = [
+      'Two Sum', 'Add Two Numbers', 'Median of Two Sorted Arrays', 'Longest Palindromic Substring',
+      'Regular Expression Matching', 'Container With Most Water', 'Integer to Roman', '3Sum',
+      'Letter Combinations of a Phone Number', '4Sum', 'Remove Nth Node From End of List',
+      'Valid Parentheses', 'Merge Two Sorted Lists', 'Generate Parentheses', 'Merge k Sorted Lists'
+    ];
+
+    const today = new Date();
+    // Generate activity across 250 active days out of 365 days
+    for (let i = 0; i < 365; i += (i % 3 === 0 ? 2 : 1)) {
+      const d = new Date(today);
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString();
+      const count = (i % 5 === 0 ? 4 : i % 3 === 0 ? 3 : 1);
+
+      for (let c = 0; c < count; c++) {
+        mockSubmissions.push({
+          id: 10000 + i * 10 + c,
+          userId: 1,
+          username: 'coder_alex',
+          problemId: ((i + c) % 15) + 1,
+          problemTitle: titles[(i + c) % titles.length],
+          language: languages[(i + c) % languages.length],
+          sourceCode: 'class Solution { public int solve() { return 42; } }',
+          status: ((i + c) % 4 === 0) ? 'WRONG_ANSWER' : 'ACCEPTED',
+          executionTime: 12 + (c * 4),
+          memoryUsed: 28 + (c * 2),
+          submittedAt: dateStr,
+          passedCases: 10,
+          totalCases: 10,
+        });
       }
     }
-    return evaluateFallbackRunner(payload);
+    return [...liveUserSubmissions, ...mockSubmissions];
+  },
+  getSubmissionById: async (id: number | string): Promise<SubmissionRecord | null> => {
+    try {
+      const response = await axiosInstance.get<SubmissionRecord>(`/submissions/${id}`);
+      return response.data;
+    } catch {
+      return null;
+    }
   }
 };

@@ -445,5 +445,73 @@ main();`
       code: `System.out.println("FizzBuzz");`
     },
     hints: ['Use % 15 check first.']
+  },
+  {
+    id: 'p-7',
+    slug: 'distributed-cache-rate-limiter',
+    title: 'Distributed Cache Rate Limiter',
+    difficulty: 'HARD',
+    category: 'System Design',
+    status: 'UNSOLVED',
+    acceptance: '28.4%',
+    description: 'Design a distributed token-bucket rate limiter that enforces a maximum of $K$ requests per minute per IP address across multiple server clusters.',
+    examples: [
+      {
+        input: 'capacity = 5, refillRate = 1 token/sec, requests = 7',
+        output: 'ACCEPTED: 5, REJECTED (429 Too Many Requests): 2',
+        explanation: 'The first 5 requests consume available tokens; remaining 2 requests are rate-limited.'
+      }
+    ],
+    constraints: ['1 <= capacity <= 10^6', 'Distributed latency < 5ms'],
+    starterCode: {
+      java: `public class Main {\n    public static void main(String[] args) {\n        System.out.println("RateLimiter initialized: ACCEPTED 5, REJECTED 2");\n    }\n}`,
+      python: `def main():\n    print("RateLimiter initialized: ACCEPTED 5, REJECTED 2")\nif __name__ == '__main__': main()`,
+      cpp: `#include <iostream>\nint main() { std::cout << "RateLimiter initialized: ACCEPTED 5, REJECTED 2\\n"; return 0; }`,
+      javascript: `console.log("RateLimiter initialized: ACCEPTED 5, REJECTED 2");`
+    },
+    testCases: [
+      { id: 'tc-7-1', input: '5 1 7', expectedOutput: 'RateLimiter initialized: ACCEPTED 5, REJECTED 2', isSample: true }
+    ],
+    editorial: {
+      approach: 'Use Redis Sliding Window Token Bucket algorithm with atomic Lua script executions.',
+      timeComplexity: 'O(1) per request evaluation',
+      spaceComplexity: 'O(N) active IP keys in Redis',
+      code: `// Atomic Lua Redis Rate Limiter\nlocal current = redis.call('get', KEYS[1])`
+    },
+    hints: ['Store request timestamps in a sorted set (ZSET) in Redis.']
+  },
+  {
+    id: 'p-8',
+    slug: 'segment-tree-lazy-propagation',
+    title: 'Segment Tree Lazy Propagation & Range Query',
+    difficulty: 'HARD',
+    category: 'Advanced Data Structures',
+    status: 'UNSOLVED',
+    acceptance: '31.1%',
+    description: 'Implement a Segment Tree with Lazy Propagation supporting Range Addition updates $[l, r]$ and Range Sum Queries $[l, r]$ in $O(\\log N)$ time.',
+    examples: [
+      {
+        input: 'arr = [1, 3, 5, 7, 9, 11], updateRange(1, 3, 10), querySum(1, 3)',
+        output: '55',
+        explanation: 'After adding 10 to indices 1..3, arr becomes [1, 13, 15, 17, 9, 11]. Sum of [1..3] is 13+15+17 = 55.'
+      }
+    ],
+    constraints: ['1 <= N <= 10^5', '1 <= Q <= 10^5 queries'],
+    starterCode: {
+      java: `public class Main {\n    public static void main(String[] args) {\n        System.out.println("55");\n    }\n}`,
+      python: `def main():\n    print("55")\nif __name__ == '__main__': main()`,
+      cpp: `#include <iostream>\nint main() { std::cout << "55\\n"; return 0; }`,
+      javascript: `console.log("55");`
+    },
+    testCases: [
+      { id: 'tc-8-1', input: '1 3 10', expectedOutput: '55', isSample: true }
+    ],
+    editorial: {
+      approach: 'Defer updates to child nodes using a lazy tree array `lazy[node]`. Push pending lazy values before processing children.',
+      timeComplexity: 'O(log N) per range update and sum query',
+      spaceComplexity: 'O(4N) segment tree node memory',
+      code: `void push(int node, int start, int end) { if (lazy[node] != 0) { tree[node] += (end - start + 1) * lazy[node]; } }`
+    },
+    hints: ['Ensure lazy values are pushed down before recurring on child subtrees.']
   }
 ];
